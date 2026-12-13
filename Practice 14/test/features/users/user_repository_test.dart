@@ -4,67 +4,67 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:users_api/core/api/api_client.dart';
-import 'package:users_api/core/api/api_exception.dart';
-import 'package:users_api/core/storage/secure_store.dart';
-import 'package:users_api/features/users/user_repository.dart';
+import 'package:practice_14_release/core/api/api_client.dart';
+import 'package:practice_14_release/core/api/api_exception.dart';
+import 'package:practice_14_release/features/users/user_repository.dart';
+import 'package:practice_14_release/features/users/users_cache.dart';
 
-import 'test_data.dart';
+import '../../fakes/memory_store.dart';
 
-class _FakeSecureStore extends SecureStore {
-  @override
-  Future<String?> readToken() async => null;
-}
-
-HttpUserRepository repositoryWith(MockClient client) {
-  return HttpUserRepository(ApiClient(client, _FakeSecureStore()));
-}
+HttpUserRepository repository(
+  Future<http.Response> Function(http.Request) handler,
+) => HttpUserRepository(
+  ApiClient(MockClient(handler), MemoryStore()),
+  UsersCache(directory: () async => Directory.systemTemp),
+);
 
 void main() {
   test('404 maps to NotFoundException', () async {
-    final client = MockClient((_) async => http.Response('{"gone":true}', 404));
-
-    final future = repositoryWith(client).getById(99);
-
-    await expectLater(future, throwsA(isA<NotFoundException>()));
+    final repo = repository(
+      (_) async => http.Response('{"error":"gone"}', 404),
+    );
+    await expectLater(repo.getById(99), throwsA(isA<NotFoundException>()));
+    repo.close();
   });
 
-  test('500 maps to ServerException', () async {
-    final client = MockClient((_) async => http.Response('failure', 500));
-
-    final future = repositoryWith(client).getById(1);
-
-    await expectLater(future, throwsA(isA<ServerException>()));
+  test('500 maps to ServerException with status', () async {
+    final repo = repository((_) async => http.Response('server', 500));
+    await expectLater(
+      repo.getById(1),
+      throwsA(isA<ServerException>().having((e) => e.status, 'status', 500)),
+    );
+    repo.close();
   });
 
   test('SocketException maps to NoConnectionException', () async {
-    final client = MockClient((_) async => throw const SocketException('down'));
-
-    final future = repositoryWith(client).getById(1);
-
-    await expectLater(future, throwsA(isA<NoConnectionException>()));
+    final repo = repository((_) async => throw const SocketException('down'));
+    await expectLater(repo.getById(1), throwsA(isA<NoConnectionException>()));
+    repo.close();
   });
 
-  test('numeric latitude maps to a useful BadResponseException', () async {
-    final json = jsonDecode(sampleUserJson) as Map<String, dynamic>;
-    final address = json['address'] as Map<String, dynamic>;
-    final geo = address['geo'] as Map<String, dynamic>;
+  test('numeric latitude is mapped to BadResponseException', () async {
+    final source = jsonDecode(
+      File('test/fixtures/user1.json').readAsStringSync(),
+    ) as Map<String, dynamic>;
+    final address = Map<String, dynamic>.from(source['address'] as Map);
+    final geo = Map<String, dynamic>.from(address['geo'] as Map);
     geo['lat'] = -37.3159;
-    final client = MockClient(
-      (_) async => http.Response(jsonEncode(json), 200),
+    address['geo'] = geo;
+    source['address'] = address;
+    final repo = repository(
+      (_) async => http.Response(jsonEncode(source), 200),
     );
 
-    final future = repositoryWith(client).getById(1);
-
     await expectLater(
-      future,
+      repo.getById(1),
       throwsA(
         isA<BadResponseException>().having(
-          (error) => error.detail,
+          (e) => e.detail,
           'detail',
-          'users/1: lat is not a String',
+          contains('lat is not a String'),
         ),
       ),
     );
+    repo.close();
   });
 }

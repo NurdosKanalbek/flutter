@@ -7,164 +7,109 @@ import 'users_model.dart';
 
 class NewUserScreen extends StatefulWidget {
   const NewUserScreen({super.key});
-
   @override
   State<NewUserScreen> createState() => _NewUserScreenState();
 }
 
 class _NewUserScreenState extends State<NewUserScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
-  final _usernameController = TextEditingController();
-  final _emailController = TextEditingController();
-
-  bool _saving = false;
+  final _form = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _username = TextEditingController();
+  final _email = TextEditingController();
 
   @override
   void dispose() {
-    _nameController.dispose();
-    _usernameController.dispose();
-    _emailController.dispose();
+    _name.dispose();
+    _username.dispose();
+    _email.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    if (_saving) return;
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-
-    setState(() => _saving = true);
-
+  Future<void> _save() async {
+    final model = context.read<UsersModel>();
+    if (model.saving || _form.currentState?.validate() != true) return;
     final draft = User(
       id: 0,
-      name: _nameController.text.trim(),
-      username: _usernameController.text.trim(),
-      email: _emailController.text.trim(),
-      phone: '1-555-0199',
-      website: 'example.com',
+      name: _name.text.trim(),
+      username: _username.text.trim(),
+      email: _email.text.trim(),
+      phone: '',
+      website: null,
       address: const Address(
-        street: 'Main Street',
-        suite: 'Apt. 1',
-        city: 'Metropolis',
-        zipcode: '10001',
-        geo: Geo(lat: 40.7128, lng: -74.0060),
+        street: '',
+        suite: '',
+        city: '',
+        zipcode: '',
+        geo: Geo(lat: 0, lng: 0),
       ),
-      company: (name: 'Acme Corp', catchPhrase: 'Innovating the future'),
+      company: (name: '', catchPhrase: ''),
+      companyBs: '',
     );
-
     try {
-      await context.read<UsersModel>().addUser(draft);
+      final saved = await model.create(draft);
       if (!mounted) return;
-      Navigator.of(context).pop();
-    } on ApiException catch (e) {
+      if (saved) Navigator.pop(context);
+    } on ApiException catch (error) {
       if (!mounted) return;
-      final errorMessage = switch (e) {
-        NoConnectionException() => 'No internet connection',
-        ServerException(:final status) => 'Server error ($status)',
-        NotFoundException() => 'Resource not found (404)',
-        UnauthorizedException() => 'Unauthorized request (401)',
-        BadResponseException(:final detail) =>
-          'Bad response: ${detail ?? 'unknown'}',
+      final message = switch (error) {
+        NoConnectionException() => 'No connection. Try again.',
+        ServerException(:final status) => 'Server error: $status',
+        NotFoundException() => 'Endpoint not found',
+        UnauthorizedException() => 'Authorization required',
+        BadResponseException() => 'Unexpected server response',
       };
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(errorMessage),
-          backgroundColor: Colors.red.shade700,
-        ),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _saving = false);
-      }
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final saving = context.select<UsersModel, bool>((model) => model.saving);
     return Scaffold(
-      appBar: AppBar(title: const Text('New User')),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextFormField(
-                controller: _nameController,
-                decoration: const InputDecoration(
-                  labelText: 'Full Name *',
-                  hintText: 'e.g. John Doe',
-                  prefixIcon: Icon(Icons.person_outline),
-                  border: OutlineInputBorder(),
-                ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter a name';
-                  }
-                  if (value.trim().length < 2) {
-                    return 'Name must be at least 2 characters';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _usernameController,
-                decoration: const InputDecoration(
-                  labelText: 'Username *',
-                  hintText: 'e.g. johndoe',
-                  prefixIcon: Icon(Icons.alternate_email),
-                  border: OutlineInputBorder(),
-                ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter a username';
-                  }
-                  if (value.trim().length < 3) {
-                    return 'Username must be at least 3 characters';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _emailController,
-                decoration: const InputDecoration(
-                  labelText: 'Email *',
-                  hintText: 'e.g. john@example.com',
-                  prefixIcon: Icon(Icons.email_outlined),
-                  border: OutlineInputBorder(),
-                ),
-                keyboardType: TextInputType.emailAddress,
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter an email';
-                  }
-                  final emailRegex = RegExp(
-                    r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$',
-                  );
-                  if (!emailRegex.hasMatch(value.trim())) {
-                    return 'Please enter a valid email address';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 24),
-              ElevatedButton(
-                onPressed: _saving ? null : _submit,
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-                child: _saving
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Save User', style: TextStyle(fontSize: 16)),
-              ),
-            ],
-          ),
+      appBar: AppBar(title: const Text('New user')),
+      body: Form(
+        key: _form,
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            TextFormField(
+              controller: _name,
+              enabled: !saving,
+              decoration: const InputDecoration(labelText: 'Name'),
+              validator: (value) =>
+                  (value ?? '').trim().length < 2 ? 'Enter a name' : null,
+            ),
+            TextFormField(
+              controller: _username,
+              enabled: !saving,
+              decoration: const InputDecoration(labelText: 'Username'),
+              validator: (value) =>
+                  (value ?? '').trim().isEmpty ? 'Enter a username' : null,
+            ),
+            TextFormField(
+              controller: _email,
+              enabled: !saving,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(labelText: 'Email'),
+              validator: (value) =>
+                  RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+                      .hasMatch((value ?? '').trim())
+                  ? null
+                  : 'Enter a valid email',
+            ),
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: saving ? null : _save,
+              child: saving
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Save'),
+            ),
+          ],
         ),
       ),
     );

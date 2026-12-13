@@ -44,15 +44,16 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-# Release signing and environment secrets
+# Signing and local environment secrets
 *.jks
 *.keystore
-/android/key.properties
-/env/*.local.json
-
-# Release artefacts and per-build symbol maps
-/releases/
-/build/symbols/
+android/key.properties
+env/*.local.json
+build/symbols/
+releases/*/symbols/
+releases/**/*.apk
+releases/**/*.aab
+releases/**/*.zip
 
 # Widget Preview related
 .widget_preview/

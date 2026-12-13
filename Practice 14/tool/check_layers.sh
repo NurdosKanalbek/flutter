@@ -1,13 +1,11 @@
 #!/usr/bin/env sh
 set -eu
 
-http_violations=$(grep -rl "package:http" lib/ | grep -v -e core/api -e _repository.dart || true)
-material_violations=$(grep -rl "package:flutter/material" lib/ | grep -e _model.dart -e _repository.dart -e core/api || true)
+bad_http=$(grep -rl "package:http" lib/ 2>/dev/null | grep -v -e "core/api" -e "_repository.dart" || true)
+bad_material=$(grep -rl "package:flutter/material" lib/ 2>/dev/null | grep -e "_model.dart" -e "_repository.dart" -e "core/api" || true)
 
-if [ -n "$http_violations" ]; then
-  printf '%s\n' "$http_violations"
+if [ -n "$bad_http$bad_material" ]; then
+  [ -n "$bad_http" ] && printf '%s\n' "$bad_http"
+  [ -n "$bad_material" ] && printf '%s\n' "$bad_material"
+  exit 1
 fi
-if [ -n "$material_violations" ]; then
-  printf '%s\n' "$material_violations"
-fi
-test -z "$http_violations$material_violations"

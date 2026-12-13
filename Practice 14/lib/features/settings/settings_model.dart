@@ -1,26 +1,32 @@
+// ignore_for_file: prefer_initializing_formals
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class SettingsModel extends ChangeNotifier {
-  SettingsModel(this._prefs, this._dark, this._city, this._debugHost);
-
+  // The public parameter keeps the private field hidden outside this library.
+  SettingsModel(
+    this._prefs, {
+    required this._darkMode,
+    this._cityFilter,
+    String? developerHost,
+  }) : _developerHost = developerHost;
   final SharedPreferencesAsync _prefs;
-  bool _dark;
-  String? _city;
-  String? _debugHost;
-
-  bool get dark => _dark;
-  String? get city => _city;
-  String? get debugHost => _debugHost;
+  bool _darkMode;
+  String? _cityFilter;
+  String? _developerHost;
+  bool get darkMode => _darkMode;
+  String? get cityFilter => _cityFilter;
+  String? get developerHost => _developerHost;
 
   Future<void> setDark(bool value) async {
-    _dark = value;
+    _darkMode = value;
     notifyListeners();
     await _prefs.setBool('darkMode', value);
   }
 
   Future<void> setCity(String? value) async {
-    _city = value;
+    _cityFilter = value;
     notifyListeners();
     if (value == null) {
       await _prefs.remove('cityFilter');
@@ -29,13 +35,14 @@ class SettingsModel extends ChangeNotifier {
     }
   }
 
-  Future<void> setDebugHost(String? value) async {
-    _debugHost = value;
+  Future<void> setDeveloperHost(String? value) async {
+    final cleaned = value?.trim();
+    _developerHost = cleaned == null || cleaned.isEmpty ? null : cleaned;
     notifyListeners();
-    if (value == null) {
-      await _prefs.remove('debugApiHost');
+    if (_developerHost case final host?) {
+      await _prefs.setString('developerHost', host);
     } else {
-      await _prefs.setString('debugApiHost', value);
+      await _prefs.remove('developerHost');
     }
   }
 }

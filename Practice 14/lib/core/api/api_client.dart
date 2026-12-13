@@ -4,97 +4,105 @@ import 'dart:developer' as developer;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http_pkg;
+import 'package:http/http.dart' as http;
 
 import 'api_exception.dart';
 import '../storage/secure_store.dart';
 
-export 'package:http/http.dart' show Client;
-
-// ignore: camel_case_types
-abstract final class http {
-  // ignore: non_constant_identifier_names
-  static http_pkg.Client Client() => http_pkg.Client();
-}
-
 class ApiClient {
-  factory ApiClient(
-    http_pkg.Client client,
+  ApiClient(
+    this._client,
+    this._store, {
+    this.host = 'jsonplaceholder.typicode.com',
+  });
+  factory ApiClient.standard(
     SecureStore store, {
     String host = 'jsonplaceholder.typicode.com',
-    String Function()? hostProvider,
-  }) => ApiClient._(client, store, host, hostProvider);
-
-  ApiClient._(this._client, this._store, this._host, this._hostProvider);
-
-  final http_pkg.Client _client;
+  }) => ApiClient(http.Client(), store, host: host);
   final SecureStore _store;
-  final String _host;
-  final String Function()? _hostProvider;
+  final http.Client _client;
+  final String host;
+  Future<Map<String, String>> get headers async => {
+    'Accept': 'application/json',
+    if (await _store.readToken() case final token?)
+      'Authorization': 'Bearer $token',
+  };
 
-  String get host => _hostProvider?.call() ?? _host;
-
-  Future<Map<String, String>> _headers() async {
-    final token = await _store.readToken();
-    return {
-      'Accept': 'application/json',
-      if (token case final value?) 'Authorization': 'Bearer $value',
-    };
-  }
-
-  Future<http_pkg.Response> _send(
-    Future<http_pkg.Response> Function() call,
-  ) async {
+  Future<http.Response> _send(Future<http.Response> Function() call) async {
     try {
       final response = await call().timeout(const Duration(seconds: 10));
       if (kDebugMode) {
         developer.log(
-          '${response.request?.method ?? 'HTTP'} ${response.request?.url ?? ''} -> ${response.statusCode}',
+          '${response.request?.method} ${response.request?.url} -> ${response.statusCode}',
           name: 'api',
         );
       }
-      _check(response);
       return response;
     } on SocketException {
       throw const NoConnectionException();
     } on TimeoutException {
       throw const NoConnectionException();
+    } on http.ClientException {
+      throw const NoConnectionException();
     }
   }
 
-  void _check(http_pkg.Response r) {
-    if (r.statusCode == 401) {
-      throw const UnauthorizedException();
-    }
-    if (r.statusCode == 404) {
-      throw const NotFoundException();
-    }
-    if (r.statusCode >= 500) {
-      throw ServerException(r.statusCode);
+  void _check(http.Response response) {
+    final status = response.statusCode;
+    if (status == 401) throw const UnauthorizedException();
+    if (status == 404) throw const NotFoundException();
+    if (status >= 500) throw ServerException(status);
+    if (status < 200 || status >= 300) {
+      throw BadResponseException('Unexpected HTTP status: $status');
     }
   }
 
-  dynamic _decode(http_pkg.Response r) {
+  dynamic _decode(http.Response response) {
     try {
-      return jsonDecode(r.body);
-    } on FormatException catch (e) {
-      throw BadResponseException(e.message);
+      return jsonDecode(response.body);
+    } on FormatException catch (error) {
+      throw BadResponseException(error.message);
     }
   }
 
-  dynamic decode(http_pkg.Response r) => _decode(r);
-
-  Future<http_pkg.Response> get(Uri uri) async {
-    final headers = await _headers();
-    return _send(() => _client.get(uri, headers: headers));
+  Future<dynamic> request(http.Request request, {int expected = 200}) async {
+    request.headers.addAll(await headers);
+    final abort = Completer<void>();
+    final timedRequest =
+        http.AbortableRequest(
+            request.method,
+            request.url,
+            abortTrigger: abort.future,
+          )
+          ..headers.addAll(request.headers)
+          ..bodyBytes = request.bodyBytes;
+    final watch = Stopwatch()..start();
+    final http.Response response;
+    try {
+      response = await _send(() async {
+        final streamed = await _client.send(timedRequest);
+        return http.Response.fromStream(streamed);
+      });
+    } on ApiException catch (error) {
+      if (kDebugMode) {
+        developer.log(
+          '${error.runtimeType} after ${watch.elapsedMilliseconds} ms',
+          name: 'api',
+        );
+      }
+      rethrow;
+    } finally {
+      // Future.timeout alone does not stop the underlying HTTP request.
+      abort.complete();
+    }
+    _check(response);
+    if (response.statusCode != expected) {
+      throw BadResponseException(
+        'Expected $expected, received ${response.statusCode}',
+      );
+    }
+    return _decode(response);
   }
 
-  Future<http_pkg.Response> post(
-    Uri uri, {
-    required String body,
-    Map<String, String>? additionalHeaders,
-  }) async {
-    final mergedHeaders = {...await _headers(), ...?additionalHeaders};
-    return _send(() => _client.post(uri, headers: mergedHeaders, body: body));
-  }
+  void close() => _client.close();
 }

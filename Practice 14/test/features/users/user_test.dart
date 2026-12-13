@@ -1,31 +1,31 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:users_api/features/users/user.dart';
-
-import 'test_data.dart';
+import 'package:practice_14_release/features/users/user.dart';
 
 void main() {
-  test('real JSON parses nested values and a double latitude', () {
-    final json = jsonDecode(sampleUserJson) as Map<String, dynamic>;
+  final json = jsonDecode(
+    File('test/fixtures/user1.json').readAsStringSync(),
+  ) as Map<String, dynamic>;
 
+  test('real JSON parses nested address and double latitude', () {
     final user = User.fromJson(json);
-
     expect(user.name, 'Leanne Graham');
     expect(user.address.city, 'Gwenborough');
     expect(user.address.geo.lat, -37.3159);
+    expect(user.address.geo.lat, isA<double>());
   });
 
-  test('a string id violates the JSON contract', () {
-    final json = jsonDecode(sampleUserJson) as Map<String, dynamic>;
-    json['id'] = '1';
-
-    expect(() => User.fromJson(json), throwsA(isA<TypeError>()));
+  test('wrong id type breaks the declared JSON contract', () {
+    expect(
+      () => User.fromJson({...json, 'id': '1'}),
+      throwsA(isA<TypeError>()),
+    );
   });
 
-  test('a numeric latitude reproduces the planted server bug', () {
-    final json = {'lat': -37.3159, 'lng': '81.1496'};
-
-    expect(() => Geo.fromJson(json), throwsA(isA<TypeError>()));
+  test('JSON round trip preserves every field', () {
+    final user = User.fromJson(json);
+    expect(User.fromJson(user.toJson()).toJson(), json);
   });
 }

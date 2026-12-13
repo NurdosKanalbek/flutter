@@ -7,61 +7,70 @@ class FakeUserRepository implements UserRepository {
 
   final bool fail;
   final Duration delay;
+  int loadCalls = 0;
 
-  static const users = [
+  static const _users = [
     User(
       id: 1,
-      name: 'Aida Nurlanova',
-      username: 'aida',
-      email: 'aida@example.com',
+      name: 'Alim Student',
+      username: 'alim',
+      email: 'nurdos@example.com',
       phone: '+7 700 111 22 33',
-      website: 'example.com',
+      website: 'kbtu.edu.kz',
       address: Address(
-        street: 'Abay Avenue',
-        suite: '12',
+        street: 'Tole bi',
+        suite: '59',
         city: 'Almaty',
         zipcode: '050000',
         geo: Geo(lat: 43.2389, lng: 76.8897),
       ),
-      company: (name: 'KBTU', catchPhrase: 'Learn by building'),
+      company: (name: 'KBTU', catchPhrase: 'Study and build'),
+      companyBs: 'mobile development',
     ),
     User(
       id: 2,
-      name: 'Dias Seitkali',
-      username: 'dias',
-      email: 'dias@example.com',
+      name: 'Dana Tester',
+      username: 'dana',
+      email: 'dana@example.com',
       phone: '+7 701 444 55 66',
+      website: null,
       address: Address(
-        street: 'Dostyk Street',
-        suite: '8',
+        street: 'Abay',
+        suite: '10',
         city: 'Astana',
         zipcode: '010000',
         geo: Geo(lat: 51.1694, lng: 71.4491),
       ),
       company: (name: 'Demo', catchPhrase: 'Offline first'),
+      companyBs: 'testing',
     ),
   ];
 
-  Future<void> _wait() async {
-    if (delay != Duration.zero) await Future<void>.delayed(delay);
-    if (fail) throw const NoConnectionException();
-  }
-
   @override
   Future<UsersResult> getAll() async {
-    await _wait();
-    return (items: users, fromCache: false);
+    loadCalls++;
+    await Future<void>.delayed(delay);
+    if (fail) throw const NoConnectionException();
+    return (items: _users, fromCache: false);
   }
 
   @override
-  Future<User> getById(int id) async {
-    await _wait();
-    return users.firstWhere((user) => user.id == id);
-  }
+  Future<User> getById(int id) async =>
+      _users.firstWhere((user) => user.id == id);
 
   @override
-  Future<User> create(User draft) async {
-    await _wait();
-    return draft;
-  }
+  Future<User> create(User draft) async => User(
+    id: 3,
+    name: draft.name,
+    username: draft.username,
+    email: draft.email,
+    phone: draft.phone,
+    website: draft.website,
+    address: draft.address,
+    company: draft.company,
+    companyBs: draft.companyBs,
+  );
+
+  @override
+  void close() {}
 }

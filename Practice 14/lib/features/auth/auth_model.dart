@@ -3,27 +3,24 @@ import 'package:flutter/foundation.dart';
 import '../../core/storage/secure_store.dart';
 
 class AuthModel extends ChangeNotifier {
-  AuthModel(this._store, this._token);
-
+  AuthModel(this._store, {required this._signedIn});
   final SecureStore _store;
-  String? _token;
-
-  bool get signedIn => _token != null;
+  bool _signedIn;
+  bool get signedIn => _signedIn;
 
   Future<void> login(String email, String password) async {
     if (password.length < 8) {
-      throw const FormatException('Password must have at least 8 characters');
+      throw ArgumentError('Password needs at least 8 characters');
     }
     await Future<void>.delayed(const Duration(seconds: 1));
-    final token = 'tok_${email.hashCode}';
-    await _store.saveToken(token);
-    _token = token;
+    await _store.saveToken('tok_${email.hashCode}');
+    _signedIn = true;
     notifyListeners();
   }
 
   Future<void> logout() async {
     await _store.clear();
-    _token = null;
+    _signedIn = false;
     notifyListeners();
   }
 }
